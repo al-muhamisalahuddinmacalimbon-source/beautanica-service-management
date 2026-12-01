@@ -26,6 +26,10 @@
     editSelectedTime: '',
     realtimeChannel: null
   };
+  function asArray(value) {
+    return Array.isArray(value) ? value : [];
+  }
+
   const SERVICE_CATEGORIES = [
     'Nail Care',
     'Foot Care',
@@ -184,12 +188,16 @@
   }
 
   async function renderStatsAndBadges() {
-    const [allAppts, activeServices, pendingRequests, notifications] = await Promise.all([
+    const [allApptsResult, activeServicesResult, pendingRequestsResult, notificationsResult] = await Promise.all([
       AppointmentService.listAppointments({}),
       CatalogService.getServices(true),
       RescheduleService.listRequests(Enums.RequestStatus.PENDING),
       NotificationService.getStaffNotifications()
     ]);
+    const allAppts = asArray(allApptsResult);
+    const activeServices = asArray(activeServicesResult);
+    const pendingRequests = asArray(pendingRequestsResult);
+    const notifications = asArray(notificationsResult);
     const pendingAppts = allAppts.filter((a) => a.status === Enums.AppointmentStatus.PENDING).length;
     const confirmedAppts = allAppts.filter((a) => a.status === Enums.AppointmentStatus.CONFIRMED).length;
     const pendingRescheds = pendingRequests.length;
@@ -244,7 +252,7 @@
   }
 
   async function renderRecentTable() {
-    const rows = (await AppointmentService.listAppointments({})).slice(0, 6);
+    const rows = asArray(await AppointmentService.listAppointments({})).slice(0, 6);
     const body = document.getElementById('recentTable');
     if (!rows.length) {
       body.innerHTML =
@@ -276,7 +284,7 @@
     const status = document.getElementById('statusFilter').value;
     const source = document.getElementById('sourceFilter').value;
 
-    const rows = await AppointmentService.listAppointments({ search, status, source });
+    const rows = asArray(await AppointmentService.listAppointments({ search, status, source }));
     if (!rows.length) {
       body.innerHTML =
         '<tr><td colspan="7"><div class="empty-state">No appointments match the current filter.</div></td></tr>';
@@ -367,10 +375,11 @@
   }
 
   async function openHistoryModal(appointmentId) {
-    const [appt, history] = await Promise.all([
+    const [appt, historyResult] = await Promise.all([
       AppointmentService.getAppointmentById(appointmentId),
       AppointmentService.getStatusHistory(appointmentId)
     ]);
+    const history = asArray(historyResult);
     if (!appt) return;
 
     const timelineHtml = history.length
@@ -413,10 +422,12 @@
 
   /* --- Walk-in / Call / Facebook Booking Modal --- */
   async function openWalkinModal() {
-    const [activeServices, activeEmployees] = await Promise.all([
+    const [activeServicesResult, activeEmployeesResult] = await Promise.all([
       CatalogService.getServices(true),
       CatalogService.getEmployees(true)
     ]);
+    const activeServices = asArray(activeServicesResult);
+    const activeEmployees = asArray(activeEmployeesResult);
     state.walkinSelectedTime = '';
 
     if (!activeServices.length || !activeEmployees.length) {
@@ -512,7 +523,7 @@
   async function populateWalkinEmployees() {
     const svcId = document.getElementById('wService').value;
     const empSel = document.getElementById('wEmployee');
-    const eligible = await CatalogService.getEmployeesForService(svcId, true);
+    const eligible = asArray(await CatalogService.getEmployeesForService(svcId, true));
     if (!eligible.length) {
       empSel.innerHTML = '<option value="">No active employee assigned to this service</option>';
       return;
@@ -543,13 +554,14 @@
       null,
       { allowPastToday: true }
     );
-    if (!res.slots.length) {
+    const slots = asArray(res && res.slots);
+    if (!slots.length) {
       grid.innerHTML = '<span class="hint" style="grid-column:1/-1">' + Utils.escapeHtml(res.reason) + '</span>';
       hint.textContent = 'Choose another date or employee schedule.';
       return;
     }
 
-    grid.innerHTML = res.slots
+    grid.innerHTML = slots
       .map((slot) =>
         '<button type="button" class="slot-btn" data-walkin-time="' +
         slot.time +
@@ -593,10 +605,11 @@
 
   /* --- Edit Appointment Modal --- */
   async function openEditAppointmentModal(appointmentId) {
-    const [appt, services] = await Promise.all([
+    const [appt, servicesResult] = await Promise.all([
       AppointmentService.getAppointmentById(appointmentId),
       CatalogService.getServices(true)
     ]);
+    const services = asArray(servicesResult);
     if (!appt) return;
     state.editApptId = appt.appointment_id;
     state.editSelectedTime = Utils.getTimePart(appt.start_at);
@@ -658,7 +671,7 @@
   async function populateEditEmployees(preferredEmpId) {
     const svcId = document.getElementById('eService').value;
     const empSel = document.getElementById('eEmployee');
-    const eligible = await CatalogService.getEmployeesForService(svcId, true);
+    const eligible = asArray(await CatalogService.getEmployeesForService(svcId, true));
     if (!eligible.length) {
       empSel.innerHTML = '<option value="">No active employee assigned</option>';
       return;
@@ -698,13 +711,14 @@
       state.editApptId,
       { allowPastToday: true }
     );
-    if (!res.slots.length) {
+    const slots = asArray(res && res.slots);
+    if (!slots.length) {
       grid.innerHTML = '<span class="hint" style="grid-column:1/-1">' + Utils.escapeHtml(res.reason) + '</span>';
       hint.textContent = '';
       return;
     }
 
-    grid.innerHTML = res.slots
+    grid.innerHTML = slots
       .map((slot) => {
         const selected = preselectTime && slot.time === preselectTime && slot.available;
         if (selected) state.editSelectedTime = slot.time;
@@ -756,7 +770,7 @@
    * ========================================================================= */
   async function renderRescheduleRequests() {
     const filter = document.getElementById('rescheduleStatusFilter').value;
-    const list = await RescheduleService.listRequests(filter);
+    const list = asArray(await RescheduleService.listRequests(filter));
     const container = document.getElementById('rescheduleList');
 
     if (!list.length) {
@@ -828,7 +842,7 @@
    * ========================================================================= */
   async function renderCustomersTable() {
     const q = (document.getElementById('customerSearch').value || '').trim().toLowerCase();
-    const customers = await AppointmentService.listCustomersWithSummary();
+    const customers = asArray(await AppointmentService.listCustomersWithSummary());
     const list = customers.filter(function (c) {
       if (!q) return true;
       return [c.full_name, c.phone, c.email, c.facebook_name].join(' ').toLowerCase().includes(q);
@@ -866,10 +880,13 @@
   async function openCustomerHistoryModal(customerId) {
     const data = await AppointmentService.getCustomerByIdWithAppointments(customerId);
     if (!data) return;
+    const upcoming = asArray(data.upcoming);
+    const history = asArray(data.history);
 
     function rowList(items) {
-      if (!items.length) return '<div class="muted" style="font-size:11px;padding:8px 0">None</div>';
-      return items
+      const rows = asArray(items);
+      if (!rows.length) return '<div class="muted" style="font-size:11px;padding:8px 0">None</div>';
+      return rows
         .map(
           (a) =>
             '<div class="manage-item">' +
@@ -893,10 +910,10 @@
       (data.customer.email ? ' · ' + Utils.escapeHtml(data.customer.email) : '') +
       (data.customer.facebook_name ? ' · FB: ' + Utils.escapeHtml(data.customer.facebook_name) : '') +
       '</p>' +
-      '<div class="eyebrow">UPCOMING APPOINTMENTS (' + data.upcoming.length + ')</div>' +
-      rowList(data.upcoming) +
-      '<div class="eyebrow" style="margin-top:16px">PAST &amp; CLOSED APPOINTMENTS (' + data.history.length + ')</div>' +
-      rowList(data.history) +
+      '<div class="eyebrow">UPCOMING APPOINTMENTS (' + upcoming.length + ')</div>' +
+      rowList(upcoming) +
+      '<div class="eyebrow" style="margin-top:16px">PAST &amp; CLOSED APPOINTMENTS (' + history.length + ')</div>' +
+      rowList(history) +
       '<div class="modal-actions"><button type="button" class="btn btn-primary" data-close-modal>Close</button></div>'
     );
   }
@@ -905,21 +922,28 @@
    * Services, Employees, Schedules & Unavailability (CatalogService)
    * ========================================================================= */
   async function renderCatalog() {
-    const [services, employees, unavails] = await Promise.all([
+    const [servicesResult, employeesResult, unavailsResult] = await Promise.all([
       CatalogService.getServices(false),
       CatalogService.getEmployees(false),
       CatalogService.getEmployeeUnavailabilities(null)
     ]);
+    const services = asArray(servicesResult);
+    const employees = asArray(employeesResult);
+    const unavails = asArray(unavailsResult);
     const serviceAssignmentCounts = await Promise.all(
-      services.map(async (service) => (await CatalogService.getServiceEmployeeIds(service.service_id)).length)
+      services.map(async (service) => asArray(await CatalogService.getServiceEmployeeIds(service.service_id)).length)
     );
     const employeeDetails = await Promise.all(
       employees.map(async (employee) => {
-        const [serviceIds, schedule] = await Promise.all([
+        const [serviceIdsResult, scheduleResult] = await Promise.all([
           CatalogService.getEmployeeServiceIds(employee.employee_id),
           CatalogService.getEmployeeSchedule(employee.employee_id)
         ]);
-        return { employee, serviceIds, schedule };
+        return {
+          employee,
+          serviceIds: asArray(serviceIdsResult),
+          schedule: asArray(scheduleResult)
+        };
       })
     );
     const unavailabilityDetails = await Promise.all(
@@ -979,6 +1003,7 @@
             '    <button type="button" class="btn btn-secondary btn-small" data-sched-emp="' + e.employee_id + '">Schedule</button>' +
             '    <button type="button" class="btn btn-secondary btn-small" data-unavail-emp="' + e.employee_id + '">Time off</button>' +
             '    <button type="button" class="btn ' + (e.is_active ? 'btn-danger' : 'btn-primary') + ' btn-small" data-toggle-emp="' + e.employee_id + '">' + (e.is_active ? 'Deactivate' : 'Activate') + '</button>' +
+            '    <button type="button" class="btn btn-danger btn-small" data-delete-emp="' + e.employee_id + '" data-employee-name="' + Utils.escapeHtml(e.full_name) + '">Remove</button>' +
             '  </div>' +
             '</div>'
           );
@@ -1010,12 +1035,13 @@
 
   /* --- Service Modal --- */
   async function openServiceModal(serviceId) {
-    const [svc, allEmployees] = await Promise.all([
+    const [svc, allEmployeesResult] = await Promise.all([
       serviceId ? CatalogService.getServiceById(serviceId) : Promise.resolve(null),
       CatalogService.getEmployees(false)
     ]);
+    const allEmployees = asArray(allEmployeesResult);
     const assignedIds = svc
-      ? new Set(await CatalogService.getServiceEmployeeIds(svc.service_id))
+      ? new Set(asArray(await CatalogService.getServiceEmployeeIds(svc.service_id)))
       : new Set();
 
     const empChecks = allEmployees.length
@@ -1073,12 +1099,13 @@
 
   /* --- Employee Modal --- */
   async function openEmployeeModal(employeeId) {
-    const [emp, allServices] = await Promise.all([
+    const [emp, allServicesResult] = await Promise.all([
       employeeId ? CatalogService.getEmployeeById(employeeId) : Promise.resolve(null),
       CatalogService.getServices(false)
     ]);
+    const allServices = asArray(allServicesResult);
     const assignedIds = emp
-      ? new Set(await CatalogService.getEmployeeServiceIds(emp.employee_id))
+      ? new Set(asArray(await CatalogService.getEmployeeServiceIds(emp.employee_id)))
       : new Set();
 
     const svcChecks = allServices.length
@@ -1112,6 +1139,7 @@
       '    <div class="check-grid">' + svcChecks + '</div>' +
       '  </div>' +
       '</div>' +
+      (!emp ? '<p class="hint">New employees receive a default 09:00–18:00 schedule every day. Adjust their hours with Schedule.</p>' : '') +
       '<div id="mEmpError"></div>' +
       '<div class="modal-actions">' +
       '  <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>' +
@@ -1122,10 +1150,11 @@
 
   /* --- Weekly Schedule Modal (employee_schedule) --- */
   async function openScheduleModal(employeeId) {
-    const [emp, existing] = await Promise.all([
+    const [emp, existingResult] = await Promise.all([
       CatalogService.getEmployeeById(employeeId),
       CatalogService.getEmployeeSchedule(employeeId)
     ]);
+    const existing = asArray(existingResult);
     if (!emp) return;
     const byDay = {};
     existing.forEach((r) => {
@@ -1163,7 +1192,7 @@
 
   /* --- Employee Unavailability Modal (employee_unavailability) --- */
   async function openUnavailabilityModal(preselectEmployeeId) {
-    const employees = await CatalogService.getEmployees(false);
+    const employees = asArray(await CatalogService.getEmployees(false));
     if (!employees.length) {
       toast('Add an employee first.');
       return;
@@ -1227,7 +1256,7 @@
    * Staff Notifications
    * ========================================================================= */
   async function renderStaffNotifications() {
-    const list = await NotificationService.getStaffNotifications();
+    const list = asArray(await NotificationService.getStaffNotifications());
     const container = document.getElementById('staffNotificationsList');
     if (!list.length) {
       container.innerHTML =
@@ -1258,11 +1287,26 @@
   async function renderAccountsTable() {
     const res = await AuthService.listUsers();
     const body = document.getElementById('accountsTable');
+    const adminAccounts = document.getElementById('adminAccountsList');
     if (!res.ok) {
       body.innerHTML = '<tr><td colspan="6"><div class="empty-state">' + Utils.escapeHtml(res.error) + '</div></td></tr>';
+      adminAccounts.innerHTML = '<div class="empty-state">' + Utils.escapeHtml(res.error) + '</div>';
       return;
     }
-    body.innerHTML = res.users
+    const users = asArray(res.users);
+    const admins = users.filter((user) => user.role === Enums.UserRole.ADMIN);
+    adminAccounts.innerHTML = admins.length
+      ? admins.map(function (user) {
+          return (
+            '<div class="manage-item">' +
+            '  <div><strong>' + Utils.escapeHtml(user.full_name) + '</strong>' +
+            '    <small>' + Utils.escapeHtml(user.username) + (user.is_active ? ' · Active' : ' · Inactive') + '</small></div>' +
+            '  ' + (Number(user.user_id) === Number(state.currentUser.user_id) ? '<span class="muted">(you)</span>' : '') +
+            '</div>'
+          );
+        }).join('')
+      : '<div class="empty-state">No admin accounts found.</div>';
+    body.innerHTML = users
       .map(function (u) {
         const isSelf = Number(u.user_id) === Number(state.currentUser.user_id);
         return (
@@ -1281,41 +1325,6 @@
         );
       })
       .join('');
-  }
-
-  function openAccountModal() {
-    openModal(
-      '<div class="modal-head">' +
-      '  <h3>Add staff account</h3>' +
-      '  <button type="button" class="icon-btn" data-close-modal>×</button>' +
-      '</div>' +
-      '<div class="field-grid">' +
-      '  <div class="field full">' +
-      '    <label for="accFullName">FULL NAME *</label>' +
-      '    <input id="accFullName" maxlength="100" placeholder="Staff member full name" />' +
-      '  </div>' +
-      '  <div class="field">' +
-      '    <label for="accUsername">USERNAME *</label>' +
-      '    <input id="accUsername" maxlength="50" placeholder="e.g. staff01" />' +
-      '  </div>' +
-      '  <div class="field">' +
-      '    <label for="accRole">ROLE *</label>' +
-      '    <select id="accRole">' +
-      '      <option value="STAFF">STAFF</option>' +
-      '      <option value="ADMIN">ADMIN</option>' +
-      '    </select>' +
-      '  </div>' +
-      '  <div class="field full">' +
-      '    <label for="accPassword">PASSWORD * <span class="muted">(min. 6 characters)</span></label>' +
-      '    <input id="accPassword" type="password" minlength="6" />' +
-      '  </div>' +
-      '</div>' +
-      '<div id="accError"></div>' +
-      '<div class="modal-actions">' +
-      '  <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>' +
-      '  <button type="button" class="btn btn-primary" id="saveAccountBtn">Create account</button>' +
-      '</div>'
-    );
   }
 
   /* =========================================================================
@@ -1408,8 +1417,27 @@
     document.getElementById('addUnavailGlobalBtn').addEventListener('click', async function () {
       await runSafely(() => openUnavailabilityModal(null));
     });
-    document.getElementById('addAccountBtn').addEventListener('click', async function () {
-      openAccountModal();
+    document.getElementById('teammateAccountForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const submitButton = e.submitter || form.querySelector('button[type="submit"]');
+      await withBusyButton(submitButton, async function () {
+        const res = await AuthService.createUser({
+          full_name: document.getElementById('teammateFullName').value,
+          username: document.getElementById('teammateUsername').value,
+          password: document.getElementById('teammatePassword').value,
+          role: document.getElementById('teammateRole').value
+        });
+        if (!res.ok) {
+          document.getElementById('teammateAccountError').innerHTML =
+            '<div class="notice error">' + Utils.escapeHtml(res.error) + '</div>';
+          return;
+        }
+        document.getElementById('teammateAccountError').innerHTML = '';
+        form.reset();
+        await renderAccountsTable();
+        toast('Teammate account created.');
+      }, 'Creating account…');
     });
     document.getElementById('markAllStaffNotifBtn').addEventListener('click', async function (e) {
       await withBusyButton(e.currentTarget, async function () {
@@ -1742,6 +1770,23 @@
         }, 'Saving…');
         return;
       }
+      const deleteEmp = e.target.closest('[data-delete-emp]');
+      if (deleteEmp) {
+        const employeeName = deleteEmp.dataset.employeeName || 'this employee';
+        if (!window.confirm('Permanently remove ' + employeeName + '? Employees with appointment history cannot be removed; deactivate them instead.')) {
+          return;
+        }
+        await withBusyButton(deleteEmp, async function () {
+          const res = await CatalogService.deleteEmployee(Number(deleteEmp.dataset.deleteEmp));
+          if (!res.ok) {
+            toast(res.error);
+            return;
+          }
+          await renderAllAdminViews();
+          toast('Employee removed.');
+        }, 'Removing…');
+        return;
+      }
       const saveEmp = e.target.closest('#saveEmployeeBtn');
       if (saveEmp) {
         await withBusyButton(saveEmp, async function () {
@@ -1762,7 +1807,7 @@
           }
           closeModal();
           await renderAllAdminViews();
-          toast(eid ? 'Employee updated.' : 'Employee added. Remember to set their weekly schedule.');
+          toast(eid ? 'Employee updated.' : 'Employee added with a default weekly schedule.');
         }, 'Saving…');
         return;
       }
@@ -1847,28 +1892,6 @@
           await NotificationService.markRead(Number(markStaffNotif.dataset.staffMarkNotif));
           await renderAllAdminViews();
         }, 'Saving…');
-        return;
-      }
-
-      // User Accounts (Admin only)
-      const saveAccount = e.target.closest('#saveAccountBtn');
-      if (saveAccount) {
-        await withBusyButton(saveAccount, async function () {
-        const res = await AuthService.createUser({
-          full_name: document.getElementById('accFullName').value,
-          username: document.getElementById('accUsername').value,
-          role: document.getElementById('accRole').value,
-          password: document.getElementById('accPassword').value
-        });
-        if (!res.ok) {
-          document.getElementById('accError').innerHTML =
-            '<div class="notice error">' + Utils.escapeHtml(res.error) + '</div>';
-          return;
-        }
-        closeModal();
-        await renderAllAdminViews();
-        toast('User account created.');
-        }, 'Creating…');
         return;
       }
 

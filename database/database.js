@@ -359,12 +359,16 @@
     return global.supabaseClient;
   }
 
+  function asArray(value) {
+    return Array.isArray(value) ? value : [];
+  }
+
   async function selectRows(table, configure) {
     let query = getSupabaseClient().from(table).select('*');
     if (configure) query = configure(query);
     const { data, error } = await query;
     if (error) throw error;
-    return data || [];
+    return asArray(data);
   }
 
   async function selectOne(table, configure) {
@@ -455,15 +459,17 @@
 
     Employee: {
       canPerform(db, employeeId, serviceId) {
-        return db.employee_service.some(
+        const assignments = asArray(db && db.employee_service);
+        return assignments.some(
           (row) => Number(row.employee_id) === Number(employeeId) && Number(row.service_id) === Number(serviceId)
         );
       },
       worksAt(db, employeeId, startAt, endAt) {
-        const schedules = db.employee_schedule.filter((s) => Number(s.employee_id) === Number(employeeId));
+        const schedules = asArray(db && db.employee_schedule)
+          .filter((s) => Number(s.employee_id) === Number(employeeId));
         const covered = schedules.some((s) => Entities.EmployeeSchedule.covers(s, startAt, endAt));
         if (!covered) return false;
-        const blocked = db.employee_unavailability.some(
+        const blocked = asArray(db && db.employee_unavailability).some(
           (u) => Number(u.employee_id) === Number(employeeId) && Entities.EmployeeUnavailability.overlaps(u, startAt, endAt)
         );
         return !blocked;
@@ -493,7 +499,7 @@
     Customer: {
       getUpcoming(db, customerId) {
         const nowTs = Date.now();
-        return db.appointment
+        return asArray(db && db.appointment)
           .filter((a) => {
             if (Number(a.customer_id) !== Number(customerId)) return false;
             const isActiveStatus =
@@ -505,7 +511,7 @@
       },
       getHistory(db, customerId) {
         const upcomingIds = new Set(Entities.Customer.getUpcoming(db, customerId).map((a) => a.appointment_id));
-        return db.appointment
+        return asArray(db && db.appointment)
           .filter((a) => Number(a.customer_id) === Number(customerId) && !upcomingIds.has(a.appointment_id))
           .sort((a, b) => String(b.start_at).localeCompare(String(a.start_at)));
       }
@@ -888,17 +894,17 @@
     },
 
     async getEmployeeServiceIds(employeeId) {
-      const rows = await selectRows('employee_service', (q) => q.eq('employee_id', employeeId));
+      const rows = asArray(await selectRows('employee_service', (q) => q.eq('employee_id', employeeId)));
       return rows.map((row) => Number(row.service_id));
     },
 
     async getServiceEmployeeIds(serviceId) {
-      const rows = await selectRows('employee_service', (q) => q.eq('service_id', serviceId));
+      const rows = asArray(await selectRows('employee_service', (q) => q.eq('service_id', serviceId)));
       return rows.map((row) => Number(row.employee_id));
     },
 
     async getEmployeesForService(serviceId, activeOnly) {
-      const rows = await selectRows('employee_service', (q) => q.eq('service_id', serviceId));
+      const rows = asArray(await selectRows('employee_service', (q) => q.eq('service_id', serviceId)));
       if (!rows.length) return [];
       return await selectRows('employee', (q) => {
         let filtered = q.in('employee_id', rows.map((row) => row.employee_id));
@@ -908,6 +914,7 @@
     },
 
     async addEmployee(data, serviceIds) {
+      let createdEmployee = null;
       try {
         const fullName = String(data.full_name || '').trim();
         const phone = normalizePhone(data.phone || '');
@@ -921,6 +928,7 @@
           is_active: true,
           created_at: nowISO()
         });
+        createdEmployee = employee;
         if (Array.isArray(serviceIds) && serviceIds.length) {
           const unique = Array.from(new Set(serviceIds.map(Number)));
           const services = await selectRows('service', (q) => q.in('service_id', unique));
@@ -933,8 +941,25 @@
             if (error) throw error;
           }
         }
+        const defaultSchedule = DAY_NAMES.map((_, dayOfWeek) => ({
+          day_of_week: dayOfWeek,
+          start_time: '09:00',
+          end_time: '18:00'
+        }));
+        const scheduleResult = await this.setEmployeeSchedule(employee.employee_id, defaultSchedule);
+        if (!scheduleResult.ok) throw new Error(scheduleResult.error);
         return { ok: true, employee };
       } catch (error) {
+        if (createdEmployee) {
+          try {
+            await deleteRows('employee', (q) => q.eq('employee_id', createdEmployee.employee_id));
+          } catch (cleanupError) {
+            return {
+              ok: false,
+              error: queryError(error) + ' Newly created employee cleanup also failed: ' + queryError(cleanupError)
+            };
+          }
+        }
         return databaseFailure(error);
       }
     },
@@ -987,6 +1012,29 @@
       }
     },
 
+    async deleteEmployee(employeeId) {
+      try {
+        const employee = await selectOne('employee', (q) => q.eq('employee_id', employeeId));
+        if (!employee) return { ok: false, error: 'Employee not found.' };
+        const appointments = asArray(await selectRows('appointment', (q) =>
+          q.eq('employee_id', employeeId).limit(1)
+        ));
+        if (appointments.length) {
+          return {
+            ok: false,
+            error: 'This employee has appointment records and cannot be permanently removed. Deactivate the employee to preserve booking history.'
+          };
+        }
+        await deleteRows('employee_service', (q) => q.eq('employee_id', employeeId));
+        await deleteRows('employee_schedule', (q) => q.eq('employee_id', employeeId));
+        await deleteRows('employee_unavailability', (q) => q.eq('employee_id', employeeId));
+        await deleteRows('employee', (q) => q.eq('employee_id', employeeId));
+        return { ok: true };
+      } catch (error) {
+        return databaseFailure(error);
+      }
+    },
+
     async getEmployeeSchedule(employeeId) {
       return await selectRows('employee_schedule', (q) =>
         q.eq('employee_id', employeeId).order('day_of_week')
@@ -998,8 +1046,9 @@
         const employee = await selectOne('employee', (q) => q.eq('employee_id', employeeId));
         if (!employee) return { ok: false, error: 'Employee not found.' };
         const validated = [];
-        for (let i = 0; i < rows.length; i++) {
-          const row = rows[i];
+        const scheduleRows = asArray(rows);
+        for (let i = 0; i < scheduleRows.length; i++) {
+          const row = scheduleRows[i];
           const dow = Number(row.day_of_week);
           const start = String(row.start_time || '').slice(0, 5);
           const end = String(row.end_time || '').slice(0, 5);

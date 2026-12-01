@@ -27,7 +27,6 @@
         </a>
 
         <div class="staff-session">
-          <a class="nav-btn portal-link" href="../Customer_UI/index.html">Customer site ↗</a>
           <span class="staff-pill hidden" id="staffSessionPill"></span>
           <button type="button" class="btn btn-secondary btn-small hidden" id="logoutBtn">Sign out</button>
         </div>
@@ -346,11 +345,48 @@
               <div class="admin-topline">
                 <div>
                   <div class="eyebrow">ACCESS CONTROL</div>
-                  <h2>User accounts</h2>
+                  <h2>Manage Admin Accounts</h2>
                 </div>
-                <button type="button" class="btn btn-primary btn-small" id="addAccountBtn">＋ Add account</button>
               </div>
+
               <div class="panel">
+                <div class="manage-card-head">
+                  <h3>Manage Admin Accounts</h3>
+                </div>
+                <p class="muted" style="font-size:12px">Create a teammate account. Passwords are securely hashed before they are stored.</p>
+                <form id="teammateAccountForm">
+                  <div class="field-grid">
+                    <div class="field">
+                      <label for="teammateFullName">FULL NAME *</label>
+                      <input id="teammateFullName" required maxlength="100" />
+                    </div>
+                    <div class="field">
+                      <label for="teammateUsername">USERNAME *</label>
+                      <input id="teammateUsername" required maxlength="50" autocomplete="off" />
+                    </div>
+                    <div class="field">
+                      <label for="teammatePassword">PASSWORD *</label>
+                      <input id="teammatePassword" type="password" required minlength="6" autocomplete="new-password" />
+                    </div>
+                    <div class="field">
+                      <label for="teammateRole">ROLE *</label>
+                      <select id="teammateRole" required>
+                        <option value="STAFF">STAFF</option>
+                        <option value="ADMIN">ADMIN</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div id="teammateAccountError"></div>
+                  <button type="submit" class="btn btn-primary">Create teammate account</button>
+                </form>
+                <h4 style="margin:22px 0 8px">Existing admin accounts</h4>
+                <div id="adminAccountsList"></div>
+              </div>
+
+              <div class="panel">
+                <div class="manage-card-head">
+                  <h3>All teammate accounts</h3>
+                </div>
                 <div class="table-wrap">
                   <table class="data-table">
                     <thead>

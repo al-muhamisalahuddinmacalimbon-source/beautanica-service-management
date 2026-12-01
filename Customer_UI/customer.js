@@ -19,6 +19,10 @@
     'Eyelashes'
   ];
 
+  function asArray(value) {
+    return Array.isArray(value) ? value : [];
+  }
+
   const state = {
     currentPage: 'home',
     selectedTime: '',
@@ -59,7 +63,7 @@
 
   function groupServicesByCategory(services) {
     const groups = new Map(SERVICE_CATEGORY_ORDER.map((category) => [category, []]));
-    services.forEach(function (service) {
+    asArray(services).forEach(function (service) {
       const category = SERVICE_CATEGORY_ORDER.includes(service.category)
         ? service.category
         : SERVICE_CATEGORY_ORDER[0];
@@ -188,7 +192,7 @@
    * View Services (CustomerPortal.viewServices)
    * ========================================================================= */
   async function renderServices() {
-    const activeServices = await CatalogService.getServices(true);
+    const activeServices = asArray(await CatalogService.getServices(true));
     const homeEl = document.getElementById('homeServices');
     const allEl = document.getElementById('allServices');
 
@@ -237,7 +241,7 @@
     }
 
     empSelect.disabled = true;
-    const eligible = await CatalogService.getEmployeesForService(serviceId, true);
+    const eligible = asArray(await CatalogService.getEmployeesForService(serviceId, true));
     if (requestVersion !== state.employeeOptionsVersion) return;
     if (!eligible.length) {
       empSelect.innerHTML = '<option value="">No active employee assigned</option>';
@@ -269,7 +273,7 @@
     state.selectedTime = '';
     document.getElementById('sumTime').textContent = 'Not selected';
     updateSubmitButton();
-    const activeServices = await CatalogService.getServices(true);
+    const activeServices = asArray(await CatalogService.getServices(true));
     if (requestVersion !== state.bookingSetupVersion) return;
 
     if (!activeServices.length) {
@@ -347,14 +351,15 @@
 
     const result = await AvailabilityService.getAvailableSlots(service.service_id, dateVal, empVal, null);
     if (requestVersion !== state.bookingInputVersion) return;
-    if (!result.slots.length) {
+    const slots = asArray(result && result.slots);
+    if (!slots.length) {
       grid.innerHTML = '<span class="hint" style="grid-column:1/-1">' + Utils.escapeHtml(result.reason) + '</span>';
       hint.textContent = 'Try another date or employee selection.';
       updateSubmitButton();
       return;
     }
 
-    grid.innerHTML = result.slots
+    grid.innerHTML = slots
       .map(function (slot) {
         return (
           '<button type="button" class="slot-btn" data-slot-time="' +
@@ -368,7 +373,7 @@
       })
       .join('');
 
-    const availCount = result.slots.filter((s) => s.available).length;
+    const availCount = slots.filter((s) => s.available).length;
     hint.textContent = availCount
       ? result.reason + ' Your request still requires staff confirmation.'
       : result.reason;
@@ -537,6 +542,9 @@
     }
 
     state.currentCustomerId = data.customer.customer_id;
+    const upcoming = asArray(data.upcoming);
+    const history = asArray(data.history);
+    const notifications = asArray(data.notifications);
 
     let html =
       '<div class="notice success" style="margin-top:16px">' +
@@ -544,16 +552,16 @@
       Utils.escapeHtml(data.customer.phone) + ')' +
       '</div>';
 
-    html += '<h3 class="schedule-subheading">Upcoming appointments (' + data.upcoming.length + ')</h3>';
-    if (data.upcoming.length) {
-      html += '<div class="appointment-list">' + data.upcoming.map((a) => renderAppointmentCard(a, true)).join('') + '</div>';
+    html += '<h3 class="schedule-subheading">Upcoming appointments (' + upcoming.length + ')</h3>';
+    if (upcoming.length) {
+      html += '<div class="appointment-list">' + upcoming.map((a) => renderAppointmentCard(a, true)).join('') + '</div>';
     } else {
       html += '<div class="empty-state">No upcoming appointments.</div>';
     }
 
-    html += '<h3 class="schedule-subheading">Appointment history (' + data.history.length + ')</h3>';
-    if (data.history.length) {
-      html += '<div class="appointment-list">' + data.history.map((a) => renderAppointmentCard(a, false)).join('') + '</div>';
+    html += '<h3 class="schedule-subheading">Appointment history (' + history.length + ')</h3>';
+    if (history.length) {
+      html += '<div class="appointment-list">' + history.map((a) => renderAppointmentCard(a, false)).join('') + '</div>';
     } else {
       html += '<div class="empty-state">No past appointments yet.</div>';
     }
@@ -561,13 +569,13 @@
     outEl.innerHTML = html;
 
     // Customer Notifications
-    const unreadCount = data.notifications.filter((n) => !n.is_read).length;
+    const unreadCount = notifications.filter((n) => !n.is_read).length;
     markAllBtn.classList.toggle('hidden', unreadCount === 0);
 
-    if (!data.notifications.length) {
+    if (!notifications.length) {
       notifEl.innerHTML = '<div class="empty-state"><strong>No notifications yet.</strong>Updates from Beautanica will appear here.</div>';
     } else {
-      notifEl.innerHTML = data.notifications
+      notifEl.innerHTML = notifications
         .map(function (n) {
           return (
             '<div class="notif-item ' + (n.is_read ? '' : 'unread') + '">' +
@@ -697,13 +705,14 @@
     );
     if (requestVersion !== state.rescheduleSlotsVersion) return;
 
-    if (!result.slots.length) {
+    const slots = asArray(result && result.slots);
+    if (!slots.length) {
       grid.innerHTML = '<span class="hint" style="grid-column:1/-1">' + Utils.escapeHtml(result.reason) + '</span>';
       hint.textContent = '';
       return;
     }
 
-    grid.innerHTML = result.slots
+    grid.innerHTML = slots
       .map(function (slot) {
         const sameAsCurrent = slot.start_at === appt.start_at;
         const disabled = !slot.available || sameAsCurrent;
