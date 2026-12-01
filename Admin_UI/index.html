@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#243b31" />
+  <title>Beautanica Beauty Studio | Staff &amp; Admin Portal</title>
+  <link rel="stylesheet" href="../shared/style.css" />
+  <link rel="stylesheet" href="./admin.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="#overview" aria-label="Beautanica Staff Portal">
+          <span class="brand-mark">
+            <svg viewBox="0 0 40 40" width="31" height="31" fill="none" stroke="currentColor" stroke-width="1.7">
+              <path d="M14 31V9h9c7 0 9 9 2 11 8 2 6 11-2 11H14Z" />
+              <path d="M10 23c-5-5-3-12 3-15 3 5 2 11-3 15Z" />
+              <path d="M12 27c1-6 5-9 10-9-1 6-5 9-10 9Z" />
+            </svg>
+          </span>
+          <span>
+            <span class="brand-name">BEAUTANICA</span>
+            <span class="brand-sub">STAFF &amp; ADMIN PORTAL</span>
+          </span>
+        </a>
+
+        <div class="staff-session">
+          <a class="nav-btn portal-link" href="../Customer_UI/index.html">Customer site ↗</a>
+          <span class="staff-pill hidden" id="staffSessionPill"></span>
+          <button type="button" class="btn btn-secondary btn-small hidden" id="logoutBtn">Sign out</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- AUTH GATE: FIRST-TIME ADMIN SETUP -->
+      <section id="authSetupSection" class="auth-wrap hidden">
+        <div class="auth-card">
+          <div class="eyebrow">FIRST-TIME SETUP</div>
+          <h1>Create Admin Account</h1>
+          <p>No staff accounts exist in the database yet. Create the initial administrator account to manage Beautanica services, schedules, and appointments.</p>
+          <form class="auth-form" id="setupAdminForm">
+            <div class="field">
+              <label for="setupFullName">FULL NAME *</label>
+              <input id="setupFullName" required maxlength="100" placeholder="Enter administrator full name" />
+            </div>
+            <div class="field">
+              <label for="setupUsername">USERNAME *</label>
+              <input id="setupUsername" required maxlength="50" placeholder="e.g. admin" autocomplete="username" />
+            </div>
+            <div class="field">
+              <label for="setupPassword">PASSWORD * <span class="muted">(min. 6 characters)</span></label>
+              <input id="setupPassword" type="password" required minlength="6" autocomplete="new-password" />
+            </div>
+            <div class="field">
+              <label for="setupConfirmPassword">CONFIRM PASSWORD *</label>
+              <input id="setupConfirmPassword" type="password" required minlength="6" autocomplete="new-password" />
+            </div>
+            <div id="setupError"></div>
+            <button type="submit" class="btn btn-primary">Create administrator &amp; enter portal</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- AUTH GATE: STAFF LOGIN -->
+      <section id="authLoginSection" class="auth-wrap hidden">
+        <div class="auth-card">
+          <div class="eyebrow">BEAUTANICA TEAM</div>
+          <h1>Staff Portal Sign In</h1>
+          <p>Sign in with your authorized Beautanica staff or administrator account.</p>
+          <form class="auth-form" id="loginForm">
+            <div class="field">
+              <label for="loginUsername">USERNAME</label>
+              <input id="loginUsername" required autocomplete="username" placeholder="Enter username" />
+            </div>
+            <div class="field">
+              <label for="loginPassword">PASSWORD</label>
+              <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Enter password" />
+            </div>
+            <div id="loginError"></div>
+            <button type="submit" class="btn btn-primary">Sign in to workspace</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- AUTHENTICATED WORKSPACE -->
+      <section id="adminWorkspace" class="hidden">
+        <div class="page-heading">
+          <div class="eyebrow">BEAUTANICA TEAM</div>
+          <h1>Staff &amp; Admin Workspace</h1>
+          <p>Manage appointment requests, reschedule requests, walk-in/call/Facebook bookings, customer schedule history, services, and employee schedules.</p>
+        </div>
+
+        <div class="admin-layout">
+          <aside class="admin-side">
+            <div class="eyebrow">MANAGEMENT</div>
+            <h3>Beautanica<br />Workspace</h3>
+            <div class="admin-nav" id="adminNav">
+              <button type="button" class="active" data-admin-view="overview">
+                <span>▦ &nbsp; Overview</span>
+              </button>
+              <button type="button" data-admin-view="appointments">
+                <span>▤ &nbsp; Appointments</span>
+                <span class="nav-badge hidden" id="badgePendingAppts">0</span>
+              </button>
+              <button type="button" data-admin-view="reschedules">
+                <span>↻ &nbsp; Reschedules</span>
+                <span class="nav-badge hidden" id="badgePendingResched">0</span>
+              </button>
+              <button type="button" data-admin-view="customers">
+                <span>☺ &nbsp; Customers</span>
+              </button>
+              <button type="button" data-admin-view="catalog">
+                <span>✿ &nbsp; Services &amp; staff</span>
+              </button>
+              <button type="button" data-admin-view="notifications">
+                <span>✉ &nbsp; Notifications</span>
+                <span class="nav-badge hidden" id="badgeUnreadNotifs">0</span>
+              </button>
+              <button type="button" data-admin-view="accounts" id="navAccountsBtn" class="hidden">
+                <span>⚙ &nbsp; User accounts</span>
+              </button>
+            </div>
+            <div class="admin-side-note">
+              Data is stored locally in <strong>database.js</strong> (browser localStorage). Start by adding services, employees, service assignments, and weekly working hours under <strong>Services &amp; staff</strong>.
+            </div>
+          </aside>
+
+          <div class="admin-content">
+            <!-- OVERVIEW VIEW -->
+            <div id="admin-overview" class="admin-view active">
+              <div class="admin-topline">
+                <div>
+                  <div class="eyebrow">AT A GLANCE</div>
+                  <h2>Dashboard overview</h2>
+                </div>
+                <button type="button" class="btn btn-primary btn-small" data-open-walkin>＋ Add appointment</button>
+              </div>
+
+              <div class="stat-grid">
+                <div class="stat">
+                  <span>Total appointments</span>
+                  <strong id="statTotal">0</strong>
+                  <small>All recorded bookings</small>
+                </div>
+                <div class="stat">
+                  <span>Pending requests</span>
+                  <strong id="statPending">0</strong>
+                  <small>Awaiting staff review</small>
+                </div>
+                <div class="stat">
+                  <span>Confirmed visits</span>
+                  <strong id="statConfirmed">0</strong>
+                  <small>Scheduled appointments</small>
+                </div>
+                <div class="stat">
+                  <span>Active services</span>
+                  <strong id="statServices">0</strong>
+                  <small>Visible to customers</small>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="admin-topline" style="margin-bottom:10px">
+                  <div>
+                    <h2 style="font-size:22px">Recent appointments</h2>
+                    <p class="muted" style="font-size:11px;margin:4px 0">Review online requests and manage appointment statuses.</p>
+                  </div>
+                  <button type="button" class="text-link" data-jump-view="appointments">View all ↗</button>
+                </div>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Customer</th>
+                        <th>Service / Employee</th>
+                        <th>Date &amp; Time</th>
+                        <th>Source</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="recentTable"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- APPOINTMENTS VIEW -->
+            <div id="admin-appointments" class="admin-view">
+              <div class="admin-topline">
+                <div>
+                  <div class="eyebrow">BOOKING RECORDS</div>
+                  <h2>Appointments</h2>
+                </div>
+                <button type="button" class="btn btn-primary btn-small" data-open-walkin>＋ Add appointment</button>
+              </div>
+
+              <div class="filter-row">
+                <input id="adminSearch" placeholder="Search reference, customer, phone, service, or employee..." />
+                <select id="statusFilter">
+                  <option value="ALL">All statuses</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="CONFIRMED">Confirmed</option>
+                  <option value="COMPLETED">Completed</option>
+                  <option value="CANCELLED">Cancelled</option>
+                  <option value="REJECTED">Rejected</option>
+                </select>
+                <select id="sourceFilter">
+                  <option value="ALL">All sources</option>
+                  <option value="ONLINE">Online</option>
+                  <option value="WALK_IN">Walk-in</option>
+                  <option value="CALL">Call</option>
+                  <option value="FACEBOOK">Facebook</option>
+                </select>
+              </div>
+
+              <div class="panel">
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Reference &amp; Customer</th>
+                        <th>Service</th>
+                        <th>Employee</th>
+                        <th>Schedule</th>
+                        <th>Source</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="appointmentsTable"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- RESCHEDULE REQUESTS VIEW -->
+            <div id="admin-reschedules" class="admin-view">
+              <div class="admin-topline">
+                <div>
+                  <div class="eyebrow">SCHEDULE CHANGES</div>
+                  <h2>Reschedule requests</h2>
+                </div>
+                <div class="toolbar">
+                  <select id="rescheduleStatusFilter" class="btn btn-secondary btn-small" style="border-radius:10px;padding:8px 10px">
+                    <option value="ALL">All requests</option>
+                    <option value="PENDING" selected>Pending only</option>
+                    <option value="APPROVED">Approved</option>
+                    <option value="REJECTED">Rejected</option>
+                  </select>
+                </div>
+              </div>
+              <div class="panel">
+                <div id="rescheduleList" class="request-list"></div>
+              </div>
+            </div>
+
+            <!-- CUSTOMERS VIEW -->
+            <div id="admin-customers" class="admin-view">
+              <div class="admin-topline">
+                <div>
+                  <div class="eyebrow">SCHEDULE TRACKING</div>
+                  <h2>Customer schedule history</h2>
+                </div>
+              </div>
+              <div class="filter-row">
+                <input id="customerSearch" placeholder="Search customer name, mobile number, email, or Facebook name..." />
+              </div>
+              <div class="panel">
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Customer</th>
+                        <th>Mobile Number</th>
+                        <th>Email / Facebook</th>
+                        <th>Upcoming</th>
+                        <th>Total Visits</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="customersTable"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- SERVICES & STAFF VIEW -->
+            <div id="admin-catalog" class="admin-view">
+              <div class="admin-topline">
+                <div>
+                  <div class="eyebrow">SALON CONFIGURATION</div>
+                  <h2>Services &amp; staff</h2>
+                </div>
+                <div class="toolbar">
+                  <button type="button" class="btn btn-primary btn-small" id="addServiceBtn">＋ Add service</button>
+                  <button type="button" class="btn btn-secondary btn-small" id="addEmployeeBtn">＋ Add employee</button>
+                </div>
+              </div>
+
+              <div class="manage-grid">
+                <div class="panel manage-card">
+                  <div class="manage-card-head">
+                    <h3>Service menu</h3>
+                  </div>
+                  <div id="manageServices"></div>
+                </div>
+
+                <div class="panel manage-card">
+                  <div class="manage-card-head">
+                    <h3>Employees &amp; schedules</h3>
+                  </div>
+                  <p class="muted" style="font-size:11px;margin:0 0 8px">Assign services each employee can perform, set weekly working hours, and record unavailability blocks.</p>
+                  <div id="manageEmployees"></div>
+                </div>
+              </div>
+
+              <div class="panel unavail-section">
+                <div class="manage-card-head">
+                  <h3>Employee unavailability blocks</h3>
+                  <button type="button" class="btn btn-secondary btn-small" id="addUnavailGlobalBtn">＋ Block time off</button>
+                </div>
+                <div id="manageUnavailabilities"></div>
+              </div>
+            </div>
+
+            <!-- NOTIFICATIONS VIEW -->
+            <div id="admin-notifications" class="admin-view">
+              <div class="admin-topline">
+                <div>
+                  <div class="eyebrow">REQUEST ALERTS</div>
+                  <h2>Staff notifications</h2>
+                </div>
+                <button type="button" class="btn btn-secondary btn-small" id="markAllStaffNotifBtn">Mark all read</button>
+              </div>
+              <div class="panel">
+                <div id="staffNotificationsList" class="notif-list"></div>
+              </div>
+            </div>
+
+            <!-- USER ACCOUNTS VIEW (ADMIN ONLY) -->
+            <div id="admin-accounts" class="admin-view">
+              <div class="admin-topline">
+                <div>
+                  <div class="eyebrow">ACCESS CONTROL</div>
+                  <h2>User accounts</h2>
+                </div>
+                <button type="button" class="btn btn-primary btn-small" id="addAccountBtn">＋ Add account</button>
+              </div>
+              <div class="panel">
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Full Name</th>
+                        <th>Username</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="accountsTable"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <div>
+          <div class="footer-brand">BEAUTANICA</div>
+          <p>Beauty Studio · Service &amp; Appointment Management System</p>
+        </div>
+        <div class="footer-contact">
+          For inquiries: <strong>0953 916 2803</strong><br />
+          Instagram: <strong>@beautanicaph</strong>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal" id="modalContent"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../database/supabase-client.js"></script>
+  <script src="../database/database.js"></script>
+  <script src="./admin.js"></script>
+</body>
+</html>
