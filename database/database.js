@@ -42,6 +42,19 @@
     CUSTOMER: 'CUSTOMER'
   });
 
+  const SERVICE_CATEGORIES = Object.freeze([
+    'Nail Care',
+    'Foot Care',
+    'Enhancements',
+    'Add-ons',
+    'Package',
+    'Wax Services',
+    'Brows',
+    'Hair & Make-Up',
+    'Eyelashes'
+  ]);
+  const SERVICE_COLUMNS = 'service_id, service_name, category, description, price, duration_minutes, is_active, created_at';
+
   const DAY_NAMES = Object.freeze([
     'Sunday',
     'Monday',
@@ -750,28 +763,35 @@
   Object.assign(CatalogService, {
     async getServices(activeOnly) {
       return await selectRows('service', (q) => {
-        const filtered = activeOnly ? q.eq('is_active', true) : q;
+        const selected = q.select(SERVICE_COLUMNS);
+        const filtered = activeOnly ? selected.eq('is_active', true) : selected;
         return filtered.order('service_name');
       });
     },
 
     async getServiceById(serviceId) {
-      return await selectOne('service', (q) => q.eq('service_id', serviceId));
+      return await selectOne('service', (q) => q.select(SERVICE_COLUMNS).eq('service_id', serviceId));
     },
 
     async addService(data, employeeIds) {
       try {
         const name = String(data.service_name || '').trim();
+        const category = String(data.category || 'Nail Care').trim();
         const description = String(data.description || '').trim();
         const price = Number(data.price);
-        const duration = Math.round(Number(data.duration_minutes));
+        const duration =
+          data.duration_minutes === undefined || data.duration_minutes === null || data.duration_minutes === ''
+            ? 60
+            : Math.round(Number(data.duration_minutes));
         if (!name) return { ok: false, error: 'Service name is required.' };
+        if (!SERVICE_CATEGORIES.includes(category)) return { ok: false, error: 'Select a valid service category.' };
         if (Number.isNaN(price) || price < 0) return { ok: false, error: 'Enter a valid non-negative price.' };
         if (Number.isNaN(duration) || duration < 15) {
           return { ok: false, error: 'Duration must be at least 15 minutes.' };
         }
         const service = await insertOne('service', {
           service_name: name.slice(0, 100),
+          category,
           description,
           price: Number(price.toFixed(2)),
           duration_minutes: duration,
@@ -802,16 +822,22 @@
         const existing = await selectOne('service', (q) => q.eq('service_id', serviceId));
         if (!existing) return { ok: false, error: 'Service not found.' };
         const name = String(data.service_name || '').trim();
+        const category = String(data.category || existing.category || 'Nail Care').trim();
         const description = String(data.description || '').trim();
         const price = Number(data.price);
-        const duration = Math.round(Number(data.duration_minutes));
+        const duration =
+          data.duration_minutes === undefined || data.duration_minutes === null || data.duration_minutes === ''
+            ? Number(existing.duration_minutes || 60)
+            : Math.round(Number(data.duration_minutes));
         if (!name) return { ok: false, error: 'Service name is required.' };
+        if (!SERVICE_CATEGORIES.includes(category)) return { ok: false, error: 'Select a valid service category.' };
         if (Number.isNaN(price) || price < 0) return { ok: false, error: 'Enter a valid non-negative price.' };
         if (Number.isNaN(duration) || duration < 15) {
           return { ok: false, error: 'Duration must be at least 15 minutes.' };
         }
         const service = await updateOne('service', 'service_id', serviceId, {
           service_name: name.slice(0, 100),
+          category,
           description,
           price: Number(price.toFixed(2)),
           duration_minutes: duration

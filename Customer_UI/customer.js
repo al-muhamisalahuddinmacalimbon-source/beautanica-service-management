@@ -7,6 +7,18 @@
   const DB = window.BeautanicaDB;
   const { Utils, Enums, CatalogService, AvailabilityService, BookingService, AppointmentService, RescheduleService, NotificationService } = DB;
 
+  const SERVICE_CATEGORY_ORDER = [
+    'Nail Care',
+    'Foot Care',
+    'Enhancements',
+    'Add-ons',
+    'Package',
+    'Wax Services',
+    'Brows',
+    'Hair & Make-Up',
+    'Eyelashes'
+  ];
+
   const state = {
     currentPage: 'home',
     selectedTime: '',
@@ -45,6 +57,19 @@
     return '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M32 10c-8 8-15 17-15 27 0 9 6 16 15 16s15-7 15-16c0-10-7-19-15-27Z"/><path d="M25 38c2-6 7-10 14-11M26 46c4 1 9-1 12-5"/></svg>';
   }
 
+  function groupServicesByCategory(services) {
+    const groups = new Map(SERVICE_CATEGORY_ORDER.map((category) => [category, []]));
+    services.forEach(function (service) {
+      const category = SERVICE_CATEGORY_ORDER.includes(service.category)
+        ? service.category
+        : SERVICE_CATEGORY_ORDER[0];
+      groups.get(category).push(service);
+    });
+    return SERVICE_CATEGORY_ORDER
+      .filter((category) => groups.get(category).length)
+      .map((category) => ({ category, services: groups.get(category) }));
+  }
+
   function serviceCardHtml(service) {
     const theme = detectServiceTheme(service.service_name);
     return (
@@ -53,7 +78,6 @@
       '  <div class="service-info">' +
       '    <div class="service-meta">' +
       '      <span>' + theme.label + '</span>' +
-      '      <span>◷ ' + Number(service.duration_minutes) + ' min</span>' +
       '    </div>' +
       '    <h3>' + Utils.escapeHtml(service.service_name) + '</h3>' +
       '    <p>' + Utils.escapeHtml(service.description || 'Personal beauty care service at Beautanica.') + '</p>' +
@@ -64,6 +88,19 @@
       '  </div>' +
       '</article>'
     );
+  }
+
+  function serviceCategorySectionsHtml(services) {
+    return groupServicesByCategory(services).map(function (group) {
+      return (
+        '<section class="service-category" style="grid-column:1/-1">' +
+        '  <h2 class="serif" style="font-size:24px;color:var(--forest);margin:8px 0 14px">' +
+        Utils.escapeHtml(group.category) +
+        '</h2>' +
+        '  <div class="service-grid">' + group.services.map(serviceCardHtml).join('') + '</div>' +
+        '</section>'
+      );
+    }).join('');
   }
 
   function toast(msg) {
@@ -166,8 +203,8 @@
       return;
     }
 
-    homeEl.innerHTML = activeServices.slice(0, 3).map(serviceCardHtml).join('');
-    allEl.innerHTML = activeServices.map(serviceCardHtml).join('');
+    homeEl.innerHTML = serviceCategorySectionsHtml(activeServices.slice(0, 3));
+    allEl.innerHTML = serviceCategorySectionsHtml(activeServices);
   }
 
   async function startBooking(serviceId) {
@@ -242,18 +279,18 @@
       svcSelect.disabled = false;
       svcSelect.innerHTML =
         '<option value="">Select a service</option>' +
-        activeServices
-          .map(function (s) {
+        groupServicesByCategory(activeServices)
+          .map(function (group) {
             return (
-              '<option value="' +
-              s.service_id +
-              '">' +
-              Utils.escapeHtml(s.service_name) +
-              ' (' +
-              Utils.formatPrice(s.price) +
-              ' · ' +
-              s.duration_minutes +
-              ' min)</option>'
+              '<optgroup label="' + Utils.escapeHtml(group.category) + '">' +
+              group.services.map(function (service) {
+                return (
+                  '<option value="' + service.service_id + '">' +
+                  Utils.escapeHtml(service.service_name) +
+                  ' (' + Utils.formatPrice(service.price) + ')</option>'
+                );
+              }).join('') +
+              '</optgroup>'
             );
           })
           .join('');
@@ -284,13 +321,8 @@
     const service = serviceId ? await CatalogService.getServiceById(serviceId) : null;
     if (requestVersion !== state.bookingInputVersion) return;
 
-    document.getElementById('bookDuration').value = service
-      ? service.duration_minutes + ' minutes · ' + Utils.formatPrice(service.price)
-      : 'Select a service';
-
     document.getElementById('sumService').textContent = service ? service.service_name : 'Not selected';
     document.getElementById('sumPrice').textContent = service ? Utils.formatPrice(service.price) : '—';
-    document.getElementById('sumDuration').textContent = service ? service.duration_minutes + ' min' : '—';
 
     if (!serviceId) {
       document.getElementById('sumEmployee').textContent = 'Any available';

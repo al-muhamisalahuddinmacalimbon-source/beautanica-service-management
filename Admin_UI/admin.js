@@ -26,6 +26,17 @@
     editSelectedTime: '',
     realtimeChannel: null
   };
+  const SERVICE_CATEGORIES = [
+    'Nail Care',
+    'Foot Care',
+    'Enhancements',
+    'Add-ons',
+    'Package',
+    'Wax Services',
+    'Brows',
+    'Hair & Make-Up',
+    'Eyelashes'
+  ];
 
   /* =========================================================================
    * UI Helpers
@@ -930,7 +941,7 @@
             '<div class="manage-item">' +
             '  <div>' +
             '    <strong>' + Utils.escapeHtml(s.service_name) + (s.is_active ? '' : ' <span class="inactive-tag">(inactive)</span>') + '</strong>' +
-            '    <small>' + s.duration_minutes + ' min · ' + Utils.formatPrice(s.price) + ' · ' + assignedCount + ' assigned staff</small>' +
+            '    <small>' + Utils.escapeHtml(s.category || 'Nail Care') + ' · ' + Utils.formatPrice(s.price) + ' · ' + assignedCount + ' assigned staff</small>' +
             (s.description ? '<small>' + Utils.escapeHtml(s.description) + '</small>' : '') +
             '  </div>' +
             '  <div class="table-actions">' +
@@ -1018,6 +1029,12 @@
           )
           .join('')
       : '<span class="hint">No employees registered yet. You can assign them after adding employees.</span>';
+    const selectedCategory = svc ? svc.category || 'Nail Care' : 'Nail Care';
+    const categoryOptions = SERVICE_CATEGORIES.map(function (category) {
+      return '<option value="' + Utils.escapeHtml(category) + '"' +
+        (category === selectedCategory ? ' selected' : '') + '>' +
+        Utils.escapeHtml(category) + '</option>';
+    }).join('');
 
     openModal(
       '<div class="modal-head">' +
@@ -1030,12 +1047,12 @@
       '    <input id="mServiceName" maxlength="100" value="' + Utils.escapeHtml(svc ? svc.service_name : '') + '" placeholder="e.g. Hair Care &amp; Styling" />' +
       '  </div>' +
       '  <div class="field">' +
-      '    <label for="mServicePrice">PRICE (PHP) *</label>' +
-      '    <input id="mServicePrice" type="number" min="0" step="0.01" value="' + (svc ? svc.price : '0') + '" />' +
+      '    <label for="mServiceCategory">CATEGORY *</label>' +
+      '    <select id="mServiceCategory" required>' + categoryOptions + '</select>' +
       '  </div>' +
       '  <div class="field">' +
-      '    <label for="mServiceDuration">DURATION (MINUTES) *</label>' +
-      '    <input id="mServiceDuration" type="number" min="15" step="15" value="' + (svc ? svc.duration_minutes : '60') + '" />' +
+      '    <label for="mServicePrice">PRICE (PHP) *</label>' +
+      '    <input id="mServicePrice" type="number" min="0" step="0.01" value="' + (svc ? svc.price : '0') + '" />' +
       '  </div>' +
       '  <div class="field full">' +
       '    <label for="mServiceDesc">DESCRIPTION</label>' +
@@ -1665,8 +1682,8 @@
             .map((i) => Number(i.value));
           const payload = {
             service_name: document.getElementById('mServiceName').value,
+            category: document.getElementById('mServiceCategory').value,
             price: document.getElementById('mServicePrice').value,
-            duration_minutes: document.getElementById('mServiceDuration').value,
             description: document.getElementById('mServiceDesc').value
           };
           const res = sid
