@@ -27,7 +27,12 @@
     realtimeChannel: null
   };
   function asArray(value) {
-    return Array.isArray(value) ? value : [];
+    if (!Array.isArray(value)) return [];
+    const items = value.filter((item) => item !== null && item !== undefined);
+    if (items.length !== value.length) {
+      console.error('Ignoring null or undefined entries in admin portal data.');
+    }
+    return items;
   }
 
   const SERVICE_CATEGORIES = [
@@ -915,8 +920,7 @@
    * ========================================================================= */
   async function renderCustomersTable() {
     const q = (document.getElementById('customerSearch').value || '').trim().toLowerCase();
-    const customers = asArray(await AppointmentService.listCustomersWithSummary())
-      .filter((customer) => customer && typeof customer === 'object');
+    const customers = asArray(await AppointmentService.listCustomersWithSummary());
     const list = customers.filter(function (c) {
       if (!q) return true;
       return [c.full_name, c.phone, c.email, c.facebook_name].join(' ').toLowerCase().includes(q);
@@ -1022,6 +1026,11 @@
         };
       })
     );
+    const validEmployeeDetails = employeeDetails.filter((detail) => {
+      if (detail && detail.employee) return true;
+      console.error('Skipping employee details without an employee record.');
+      return false;
+    });
     const unavailabilityDetails = await Promise.all(
       unavails.map(async (unavailability) => ({
         unavailability,
@@ -1055,11 +1064,11 @@
     }
 
     const empEl = document.getElementById('manageEmployees');
-    if (!employees.length) {
+    if (!validEmployeeDetails.length) {
       empEl.innerHTML =
         '<div class="empty-state"><strong>No employees added yet.</strong>Click <strong>+ Add employee</strong> to register salon staff and set their schedules.</div>';
     } else {
-      empEl.innerHTML = employees
+      empEl.innerHTML = validEmployeeDetails
         .map(function (detail) {
           const e = detail.employee;
           const svcIds = detail.serviceIds;

@@ -360,7 +360,12 @@
   }
 
   function asArray(value) {
-    return Array.isArray(value) ? value : [];
+    if (!Array.isArray(value)) return [];
+    const rows = value.filter((row) => row !== null && row !== undefined);
+    if (rows.length !== value.length) {
+      console.error('Ignoring null or undefined entries in database results.');
+    }
+    return rows;
   }
 
   async function getBookingAddOns(form, service) {

@@ -20,7 +20,12 @@
   ];
 
   function asArray(value) {
-    return Array.isArray(value) ? value : [];
+    if (!Array.isArray(value)) return [];
+    const items = value.filter((item) => item !== null && item !== undefined);
+    if (items.length !== value.length) {
+      console.error('Ignoring null or undefined entries in customer portal data.');
+    }
+    return items;
   }
 
   function displayName(person, fallback) {
