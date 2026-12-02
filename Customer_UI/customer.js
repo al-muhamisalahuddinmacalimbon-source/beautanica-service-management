@@ -23,6 +23,39 @@
     return Array.isArray(value) ? value : [];
   }
 
+  function appointmentAddOns(notes) {
+    const metadataLine = String(notes || '').split('\n').find((line) => line.startsWith('[Beautanica add-ons] '));
+    return metadataLine ? metadataLine.slice('[Beautanica add-ons] Add-ons: '.length) : '';
+  }
+
+  function appointmentNotesText(notes) {
+    return String(notes || '').replace(/^\[Beautanica add-ons\] [^\n]*(?:\n|$)/, '').trim();
+  }
+
+  function updateBookingSummary(service) {
+    const addOnField = document.getElementById('bookAddOnsField');
+    const addOnInputs = document.querySelectorAll('input[name="bookAddOn"]');
+    const canChooseAddOns = service &&
+      ['Nail Care', 'Enhancements'].includes(service.category) &&
+      addOnInputs.length > 0;
+    addOnField.style.display = canChooseAddOns ? '' : 'none';
+    if (!canChooseAddOns) {
+      addOnInputs.forEach((input) => { input.checked = false; });
+    }
+
+    const selectedAddOns = canChooseAddOns
+      ? Array.from(document.querySelectorAll('input[name="bookAddOn"]:checked'))
+      : [];
+    const addOnPrice = selectedAddOns.reduce((total, input) => total + Number(input.dataset.price), 0);
+    document.getElementById('sumService').textContent = service ? service.service_name : 'Not selected';
+    document.getElementById('sumAddOns').textContent = selectedAddOns.length
+      ? selectedAddOns.map((input) => input.dataset.name).join(', ')
+      : 'None';
+    document.getElementById('sumPrice').textContent = service
+      ? Utils.formatPrice(Number(service.price) + addOnPrice)
+      : '—';
+  }
+
   const state = {
     currentPage: 'home',
     selectedTime: '',
@@ -76,6 +109,9 @@
 
   function serviceCardHtml(service) {
     const theme = detectServiceTheme(service.service_name);
+    const bookButton = service.category === 'Add-ons'
+      ? ''
+      : '<button type="button" data-book-service="' + service.service_id + '">Book this ↗</button>';
     return (
       '<article class="service-card">' +
       '  <div class="service-art ' + theme.kind + '">' + iconSvg(theme.kind) + '</div>' +
@@ -87,7 +123,7 @@
       '    <p>' + Utils.escapeHtml(service.description || 'Personal beauty care service at Beautanica.') + '</p>' +
       '    <div class="service-bottom">' +
       '      <span class="price-note">' + Utils.formatPrice(service.price) + '</span>' +
-      '      <button type="button" data-book-service="' + service.service_id + '">Book this ↗</button>' +
+      bookButton +
       '    </div>' +
       '  </div>' +
       '</article>'
@@ -214,7 +250,7 @@
   async function startBooking(serviceId) {
     await showPage('booking');
     const svcSelect = document.getElementById('bookService');
-    if (svcSelect && serviceId) {
+    if (svcSelect && serviceId && svcSelect.querySelector('option[value="' + serviceId + '"]')) {
       svcSelect.value = String(serviceId);
       await populateEmployeeOptionsForService(serviceId);
       await onBookingInputsChanged();
@@ -276,20 +312,33 @@
     const activeServices = asArray(await CatalogService.getServices(true));
     if (requestVersion !== state.bookingSetupVersion) return;
 
-    if (!activeServices.length) {
+    const primaryServices = activeServices.filter((service) => service.category !== 'Add-ons');
+    const addOnServices = activeServices.filter((service) => service.category === 'Add-ons');
+    const selectedAddOnIds = Array.from(document.querySelectorAll('input[name="bookAddOn"]:checked'))
+      .map((input) => input.value);
+    const addOnOptions = document.getElementById('bookAddOnOptions');
+    addOnOptions.innerHTML = addOnServices.map((service) =>
+      '<label class="check-pill">' +
+      '<input type="checkbox" name="bookAddOn" value="' + service.service_id + '" data-price="' + Number(service.price) + '" data-name="' + Utils.escapeHtml(service.service_name) + '"' +
+      (selectedAddOnIds.includes(String(service.service_id)) ? ' checked' : '') + ' />' +
+      '<span>' + Utils.escapeHtml(service.service_name) + ' · ' + Utils.formatPrice(service.price) + '</span>' +
+      '</label>'
+    ).join('');
+
+    if (!primaryServices.length) {
       svcSelect.innerHTML = '<option value="">No active services available</option>';
       svcSelect.disabled = true;
     } else {
       svcSelect.disabled = false;
       svcSelect.innerHTML =
         '<option value="">Select a service</option>' +
-        groupServicesByCategory(activeServices)
+        groupServicesByCategory(primaryServices)
           .map(function (group) {
             return (
               '<optgroup label="' + Utils.escapeHtml(group.category) + '">' +
               group.services.map(function (service) {
                 return (
-                  '<option value="' + service.service_id + '">' +
+                  '<option value="' + service.service_id + '" data-category="' + Utils.escapeHtml(service.category || '') + '">' +
                   Utils.escapeHtml(service.service_name) +
                   ' (' + Utils.formatPrice(service.price) + ')</option>'
                 );
@@ -298,7 +347,7 @@
             );
           })
           .join('');
-      if (prevSvc && activeServices.some((s) => String(s.service_id) === String(prevSvc))) {
+      if (prevSvc && primaryServices.some((s) => String(s.service_id) === String(prevSvc))) {
         svcSelect.value = prevSvc;
       }
     }
@@ -325,8 +374,7 @@
     const service = serviceId ? await CatalogService.getServiceById(serviceId) : null;
     if (requestVersion !== state.bookingInputVersion) return;
 
-    document.getElementById('sumService').textContent = service ? service.service_name : 'Not selected';
-    document.getElementById('sumPrice').textContent = service ? Utils.formatPrice(service.price) : '—';
+    updateBookingSummary(service);
 
     if (!serviceId) {
       document.getElementById('sumEmployee').textContent = 'Any available';
@@ -408,7 +456,9 @@
       phone: document.getElementById('customerPhone').value,
       email: document.getElementById('customerEmail').value,
       facebook_name: document.getElementById('customerFacebook').value,
-      notes: document.getElementById('customerNote').value
+      notes: document.getElementById('customerNote').value,
+      addon_service_ids: Array.from(document.querySelectorAll('input[name="bookAddOn"]:checked'))
+        .map((input) => Number(input.value))
     };
 
     const res = await BookingService.submitRequest(form);
@@ -437,6 +487,7 @@
     document.getElementById('customerEmail').value = '';
     document.getElementById('customerFacebook').value = '';
     document.getElementById('customerNote').value = '';
+    document.querySelectorAll('input[name="bookAddOn"]').forEach((input) => { input.checked = false; });
 
     state.lastLookupPhone = res.customer.phone;
     document.getElementById('lookupPhone').value = res.customer.phone;
@@ -452,6 +503,8 @@
       allowActions &&
       (appt.status === Enums.AppointmentStatus.PENDING || appt.status === Enums.AppointmentStatus.CONFIRMED);
     const hasPendingResched = Boolean(appt.pending_reschedule);
+    const addons = appointmentAddOns(appt.notes);
+    const notes = appointmentNotesText(appt.notes);
 
     let extraLines = '';
     if (appt.rejection_reason) {
@@ -502,7 +555,8 @@
       Utils.formatSourceLabel(appt.source) +
       (appt.service ? ' · ' + Utils.formatPrice(appt.service.price) : '') +
       '    </p>' +
-      (appt.notes ? '<p>Note: ' + Utils.escapeHtml(appt.notes) + '</p>' : '') +
+      (addons ? '<p>Add-ons: ' + Utils.escapeHtml(addons) + '</p>' : '') +
+      (notes ? '<p>Note: ' + Utils.escapeHtml(notes) + '</p>' : '') +
       extraLines +
       '  </div>' +
       '  <div class="appointment-actions">' +
@@ -854,6 +908,16 @@
       await runSafely(async () => {
         await populateEmployeeOptionsForService(this.value);
         await onBookingInputsChanged();
+      });
+    });
+
+    document.getElementById('bookAddOnOptions').addEventListener('change', async function () {
+      await runSafely(async function () {
+        const requestVersion = state.bookingInputVersion;
+        const serviceId = document.getElementById('bookService').value;
+        const service = serviceId ? await CatalogService.getServiceById(serviceId) : null;
+        if (requestVersion !== state.bookingInputVersion) return;
+        updateBookingSummary(service);
       });
     });
 

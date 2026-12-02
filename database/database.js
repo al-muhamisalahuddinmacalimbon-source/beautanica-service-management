@@ -363,6 +363,35 @@
     return Array.isArray(value) ? value : [];
   }
 
+  async function getBookingAddOns(form, service) {
+    const rawIds = Array.isArray(form.addon_service_ids) ? form.addon_service_ids : [];
+    const ids = Array.from(new Set(rawIds.map(Number)));
+    if (ids.some((id) => !Number.isInteger(id) || id <= 0)) {
+      return { addons: [], error: 'Select valid add-ons.' };
+    }
+    if (!ids.length) return { addons: [], error: null };
+    if (!['Nail Care', 'Enhancements'].includes(service.category)) {
+      return { addons: [], error: 'Add-ons are only available with Nail Care or Enhancements services.' };
+    }
+
+    const availableAddOns = await selectRows('service', (q) =>
+      q.in('service_id', ids).eq('category', 'Add-ons').eq('is_active', true)
+    );
+    if ((availableAddOns?.length ?? 0) !== ids.length) {
+      return { addons: [], error: 'One or more selected add-ons are no longer available.' };
+    }
+    const byId = new Map(availableAddOns.map((addon) => [Number(addon.service_id), addon]));
+    return { addons: ids.map((id) => byId.get(id)), error: null };
+  }
+
+  function bookingNotes(notes, addons) {
+    const addOnNote = addons.length
+      ? '[Beautanica add-ons] Add-ons: ' +
+        addons.map((addon) => addon.service_name + ' (' + formatPrice(addon.price) + ')').join('; ')
+      : '';
+    return [addOnNote, String(notes || '').trim()].filter(Boolean).join('\n');
+  }
+
   async function selectRows(table, configure) {
     let query = getSupabaseClient().from(table).select('*');
     if (configure) query = configure(query);
@@ -810,7 +839,7 @@
             employee_id: e.employee_id,
             service_id: service.service_id
           }));
-          if (assignments.length) {
+          if ((assignments?.length ?? 0) > 0) {
             const { error } = await getSupabaseClient()
               .from('employee_service')
               .upsert(assignments, { onConflict: 'employee_id,service_id' });
@@ -851,13 +880,13 @@
         if (Array.isArray(employeeIds)) {
           await deleteRows('employee_service', (q) => q.eq('service_id', serviceId));
           const unique = Array.from(new Set(employeeIds.map(Number)));
-          if (unique.length) {
+          if ((unique?.length ?? 0) > 0) {
             const employees = await selectRows('employee', (q) => q.in('employee_id', unique));
             const assignments = employees.map((e) => ({
               employee_id: e.employee_id,
               service_id: Number(serviceId)
             }));
-            if (assignments.length) {
+            if ((assignments?.length ?? 0) > 0) {
               const { error } = await getSupabaseClient().from('employee_service').insert(assignments);
               if (error) throw error;
             }
@@ -936,7 +965,7 @@
             employee_id: employee.employee_id,
             service_id: s.service_id
           }));
-          if (assignments.length) {
+          if ((assignments?.length ?? 0) > 0) {
             const { error } = await getSupabaseClient().from('employee_service').insert(assignments);
             if (error) throw error;
           }
@@ -981,13 +1010,13 @@
         if (Array.isArray(serviceIds)) {
           await deleteRows('employee_service', (q) => q.eq('employee_id', employeeId));
           const unique = Array.from(new Set(serviceIds.map(Number)));
-          if (unique.length) {
+          if ((unique?.length ?? 0) > 0) {
             const services = await selectRows('service', (q) => q.in('service_id', unique));
             const assignments = services.map((s) => ({
               employee_id: Number(employeeId),
               service_id: s.service_id
             }));
-            if (assignments.length) {
+            if ((assignments?.length ?? 0) > 0) {
               const { error } = await getSupabaseClient().from('employee_service').insert(assignments);
               if (error) throw error;
             }
@@ -1066,7 +1095,7 @@
           });
         }
         await deleteRows('employee_schedule', (q) => q.eq('employee_id', employeeId));
-        if (validated.length) {
+        if ((validated?.length ?? 0) > 0) {
           const { error } = await getSupabaseClient().from('employee_schedule').insert(validated);
           if (error) throw error;
         }
@@ -1342,6 +1371,8 @@
           q.eq('service_id', form.service_id).eq('is_active', true)
         );
         if (!service) return { ok: false, error: 'Selected service is no longer active.' };
+        const { addons, error: addOnError } = await getBookingAddOns(form, service);
+        if (addOnError) return { ok: false, error: addOnError };
         const startAt = toLocalDateTimeISO(form.date, form.time);
         const endAt = Entities.Service.computeEnd(service, startAt);
         if (parseLocalDateTime(startAt).getTime() <= Date.now()) {
@@ -1368,7 +1399,7 @@
           end_at: endAt,
           status: AppointmentStatus.PENDING,
           source: BookingSource.ONLINE,
-          notes: String(form.notes || '').trim(),
+          notes: bookingNotes(form.notes, addons),
           rejection_reason: null,
           cancel_reason: null,
           created_by: null,
@@ -1420,6 +1451,8 @@
           q.eq('service_id', form.service_id).eq('is_active', true)
         );
         if (!service) return { ok: false, error: 'Selected service is not active.' };
+        const { addons, error: addOnError } = await getBookingAddOns(form, service);
+        if (addOnError) return { ok: false, error: addOnError };
         const employee = await selectOne('employee', (q) =>
           q.eq('employee_id', form.employee_id).eq('is_active', true)
         );
@@ -1454,7 +1487,7 @@
           end_at: endAt,
           status,
           source,
-          notes: String(form.notes || '').trim(),
+          notes: bookingNotes(form.notes, addons),
           rejection_reason: null,
           cancel_reason: null,
           created_by: staffUser.user_id,

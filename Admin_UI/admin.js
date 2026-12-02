@@ -104,6 +104,25 @@
     return '<span class="status ' + s.toLowerCase() + '">' + Utils.escapeHtml(s) + '</span>';
   }
 
+  function appointmentAddOns(notes) {
+    const metadataLine = String(notes || '').split('\n').find((line) => line.startsWith('[Beautanica add-ons] '));
+    return metadataLine
+      ? metadataLine.slice('[Beautanica add-ons] Add-ons: '.length)
+      : '';
+  }
+
+  function appointmentServiceHtml(appointment) {
+    const serviceName = Utils.escapeHtml(appointment.service ? appointment.service.service_name : 'Removed');
+    const addons = appointmentAddOns(appointment.notes);
+    return serviceName + (addons
+      ? '<br/><span class="muted">Add-ons: ' + Utils.escapeHtml(addons) + '</span>'
+      : '');
+  }
+
+  function appointmentNotesText(notes) {
+    return String(notes || '').replace(/^\[Beautanica add-ons\] [^\n]*(?:\n|$)/, '').trim();
+  }
+
   /* =========================================================================
    * Authentication & Access Control (AuthService)
    * ========================================================================= */
@@ -266,7 +285,7 @@
           '<tr>' +
           '  <td><strong>' + Utils.escapeHtml(a.customer ? a.customer.full_name : 'Unknown') + '</strong><br/>' +
           '    <span class="muted">' + Utils.escapeHtml(a.customer ? a.customer.phone : '—') + '</span></td>' +
-          '  <td>' + Utils.escapeHtml(a.service ? a.service.service_name : 'Removed') + '<br/>' +
+          '  <td>' + appointmentServiceHtml(a) + '<br/>' +
           '    <span class="muted">' + Utils.escapeHtml(a.employee ? a.employee.full_name : 'Unassigned') + '</span></td>' +
           '  <td>' + Utils.formatDate(a.start_at) + '<br/>' + Utils.formatTime(a.start_at) + ' – ' + Utils.formatTime(a.end_at) + '</td>' +
           '  <td>' + Utils.formatSourceLabel(a.source) + '</td>' +
@@ -298,7 +317,7 @@
           '  <td><strong>' + Utils.formatAppointmentRef(a.appointment_id) + '</strong><br/>' +
           Utils.escapeHtml(a.customer ? a.customer.full_name : 'Unknown') + '<br/>' +
           '    <span class="muted">' + Utils.escapeHtml(a.customer ? a.customer.phone : '—') + '</span></td>' +
-          '  <td>' + Utils.escapeHtml(a.service ? a.service.service_name : 'Removed') + '<br/>' +
+          '  <td>' + appointmentServiceHtml(a) + '<br/>' +
           '    <span class="muted">' + (a.service ? Utils.formatPrice(a.service.price) : '—') + '</span></td>' +
           '  <td>' + Utils.escapeHtml(a.employee ? a.employee.full_name : 'Unassigned') + '</td>' +
           '  <td>' + Utils.formatDate(a.start_at) + '<br/>' + Utils.formatTime(a.start_at) + ' – ' + Utils.formatTime(a.end_at) + '</td>' +
@@ -408,10 +427,10 @@
       '  <div><span class="muted">Source:</span><br/>' + Utils.formatSourceLabel(appt.source) + '</div>' +
       '  <div><span class="muted">Email:</span><br/>' + Utils.escapeHtml(appt.customer && appt.customer.email ? appt.customer.email : '—') + '</div>' +
       '  <div><span class="muted">Facebook:</span><br/>' + Utils.escapeHtml(appt.customer && appt.customer.facebook_name ? appt.customer.facebook_name : '—') + '</div>' +
-      '  <div><span class="muted">Service:</span><br/>' + Utils.escapeHtml(appt.service ? appt.service.service_name : '—') + '</div>' +
+      '  <div><span class="muted">Service:</span><br/>' + appointmentServiceHtml(appt) + '</div>' +
       '  <div><span class="muted">Employee:</span><br/>' + Utils.escapeHtml(appt.employee ? appt.employee.full_name : '—') + '</div>' +
       '  <div class="field full"><span class="muted">Schedule:</span><strong>' + Utils.formatDateTime(appt.start_at) + ' – ' + Utils.formatTime(appt.end_at) + '</strong></div>' +
-      (appt.notes ? '<div class="field full"><span class="muted">Notes:</span><span>' + Utils.escapeHtml(appt.notes) + '</span></div>' : '') +
+      (appointmentNotesText(appt.notes) ? '<div class="field full"><span class="muted">Notes:</span><span>' + Utils.escapeHtml(appointmentNotesText(appt.notes)) + '</span></div>' : '') +
       (appt.rejection_reason ? '<div class="field full"><span class="muted">Rejection reason:</span><span style="color:#a75b52">' + Utils.escapeHtml(appt.rejection_reason) + '</span></div>' : '') +
       (appt.cancel_reason ? '<div class="field full"><span class="muted">Cancellation reason:</span><span style="color:#a75b52">' + Utils.escapeHtml(appt.cancel_reason) + '</span></div>' : '') +
       '</div>' +
@@ -426,7 +445,8 @@
       CatalogService.getServices(true),
       CatalogService.getEmployees(true)
     ]);
-    const activeServices = asArray(activeServicesResult);
+    const activeServices = asArray(activeServicesResult).filter((service) => service.category !== 'Add-ons');
+    const addOnServices = asArray(activeServicesResult).filter((service) => service.category === 'Add-ons');
     const activeEmployees = asArray(activeEmployeesResult);
     state.walkinSelectedTime = '';
 
@@ -487,9 +507,26 @@
       '    <label for="wService">SERVICE *</label>' +
       '    <select id="wService">' +
       activeServices
-        .map((s) => '<option value="' + s.service_id + '">' + Utils.escapeHtml(s.service_name) + ' (' + s.duration_minutes + ' min · ' + Utils.formatPrice(s.price) + ')</option>')
+        .map((s) => '<option value="' + s.service_id + '" data-name="' + Utils.escapeHtml(s.service_name) + '" data-category="' + Utils.escapeHtml(s.category || '') + '" data-price="' + Number(s.price) + '">' + Utils.escapeHtml(s.service_name) + ' (' + s.duration_minutes + ' min · ' + Utils.formatPrice(s.price) + ')</option>')
         .join('') +
       '    </select>' +
+      '  </div>' +
+      '  <div class="field full" id="wAddOnsField" style="display:none">' +
+      '    <label>OPTIONAL ADD-ONS (NAIL CARE &amp; ENHANCEMENTS)</label>' +
+      '    <div class="check-grid" id="wAddOnOptions">' +
+      addOnServices.map((service) =>
+        '<label class="check-pill">' +
+        '<input type="checkbox" name="wAddOn" value="' + service.service_id + '" data-price="' + Number(service.price) + '" data-name="' + Utils.escapeHtml(service.service_name) + '" />' +
+        '<span>' + Utils.escapeHtml(service.service_name) + ' · ' + Utils.formatPrice(service.price) + '</span>' +
+        '</label>'
+      ).join('') +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="field full">' +
+      '    <div class="eyebrow">BOOKING SUMMARY</div>' +
+      '    <div class="summary-line"><span>Service</span><strong id="wSummaryService">Not selected</strong></div>' +
+      '    <div class="summary-line"><span>Add-ons</span><strong id="wSummaryAddOns">None</strong></div>' +
+      '    <div class="summary-line"><span>Total price</span><strong id="wSummaryPrice">—</strong></div>' +
       '  </div>' +
       '  <div class="field">' +
       '    <label for="wEmployee">EMPLOYEE *</label>' +
@@ -517,7 +554,35 @@
     );
 
     await populateWalkinEmployees();
+    updateWalkinAddOnVisibility();
     await renderWalkinSlots();
+  }
+
+  function updateWalkinAddOnVisibility() {
+    const serviceSelect = document.getElementById('wService');
+    const selectedOption = serviceSelect && serviceSelect.selectedOptions[0];
+    const addOnField = document.getElementById('wAddOnsField');
+    const canChooseAddOns = selectedOption &&
+      ['Nail Care', 'Enhancements'].includes(selectedOption.dataset.category) &&
+      document.querySelectorAll('input[name="wAddOn"]').length > 0;
+    addOnField.style.display = canChooseAddOns ? '' : 'none';
+    if (!canChooseAddOns) {
+      document.querySelectorAll('input[name="wAddOn"]').forEach((input) => { input.checked = false; });
+    }
+
+    const selectedAddOns = canChooseAddOns
+      ? Array.from(document.querySelectorAll('input[name="wAddOn"]:checked'))
+      : [];
+    const addOnPrice = selectedAddOns.reduce((total, input) => total + Number(input.dataset.price), 0);
+    document.getElementById('wSummaryService').textContent = selectedOption
+      ? selectedOption.dataset.name
+      : 'Not selected';
+    document.getElementById('wSummaryAddOns').textContent = selectedAddOns.length
+      ? selectedAddOns.map((input) => input.dataset.name).join(', ')
+      : 'None';
+    document.getElementById('wSummaryPrice').textContent = selectedOption
+      ? Utils.formatPrice(Number(selectedOption.dataset.price) + addOnPrice)
+      : '—';
   }
 
   async function populateWalkinEmployees() {
@@ -584,6 +649,8 @@
       source: document.getElementById('wSource').value,
       status: document.getElementById('wStatus').value,
       service_id: document.getElementById('wService').value,
+      addon_service_ids: Array.from(document.querySelectorAll('input[name="wAddOn"]:checked'))
+        .map((input) => Number(input.value)),
       employee_id: document.getElementById('wEmployee').value,
       date: document.getElementById('wDate').value,
       time: state.walkinSelectedTime,
@@ -931,7 +998,9 @@
     const employees = asArray(employeesResult);
     const unavails = asArray(unavailsResult);
     const serviceAssignmentCounts = await Promise.all(
-      services.map(async (service) => asArray(await CatalogService.getServiceEmployeeIds(service.service_id)).length)
+      services.map(async (service) =>
+        (asArray(await CatalogService.getServiceEmployeeIds(service.service_id))?.length ?? 0)
+      )
     );
     const employeeDetails = await Promise.all(
       employees.map(async (employee) => {
@@ -988,14 +1057,14 @@
           const e = detail.employee;
           const svcIds = detail.serviceIds;
           const sched = detail.schedule;
-          const daysLabel = sched.length
+          const daysLabel = (sched?.length ?? 0)
             ? sched.map((r) => DAY_NAMES[r.day_of_week].slice(0, 3) + ' ' + Utils.formatTime(r.start_time) + '–' + Utils.formatTime(r.end_time)).join(', ')
             : 'No weekly schedule set yet';
           return (
             '<div class="manage-item">' +
             '  <div>' +
             '    <strong>' + Utils.escapeHtml(e.full_name) + (e.is_active ? '' : ' <span class="inactive-tag">(inactive)</span>') + '</strong>' +
-            '    <small>' + (e.phone ? Utils.escapeHtml(e.phone) + ' · ' : '') + svcIds.length + ' service(s) assigned</small>' +
+            '    <small>' + (e.phone ? Utils.escapeHtml(e.phone) + ' · ' : '') + (svcIds?.length ?? 0) + ' service(s) assigned</small>' +
             '    <small>' + Utils.escapeHtml(daysLabel) + '</small>' +
             '  </div>' +
             '  <div class="table-actions">' +
@@ -1923,8 +1992,13 @@
       if (!target) return;
 
       if (target.id === 'wService') {
+        updateWalkinAddOnVisibility();
         await populateWalkinEmployees();
         await renderWalkinSlots();
+        return;
+      }
+      if (target.name === 'wAddOn') {
+        updateWalkinAddOnVisibility();
         return;
       }
       if (target.id === 'wEmployee' || target.id === 'wDate') {
