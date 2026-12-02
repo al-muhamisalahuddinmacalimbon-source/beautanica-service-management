@@ -1386,15 +1386,19 @@
           preferred,
           null
         );
-        if (!freeEmployees.length) {
+        const employee = asArray(freeEmployees).find((candidate) => candidate && candidate.employee_id != null);
+        if (!employee) {
           return { ok: false, error: 'That time slot is no longer available. Please choose another slot.' };
         }
         const customer = await this._findOrCreateCustomer(null, form);
+        if (!customer || customer.customer_id == null || !customer.full_name) {
+          return { ok: false, error: 'Customer details could not be loaded. Please try again.' };
+        }
         const now = nowISO();
         const appointment = await insertOne('appointment', {
           customer_id: customer.customer_id,
           service_id: service.service_id,
-          employee_id: freeEmployees[0].employee_id,
+          employee_id: employee.employee_id,
           start_at: startAt,
           end_at: endAt,
           status: AppointmentStatus.PENDING,
@@ -1433,7 +1437,7 @@
         return {
           ok: true,
           appointment,
-          employee: freeEmployees[0],
+          employee,
           service,
           customer
         };
@@ -1443,7 +1447,7 @@
     },
 
     async createStaffBooking(form, staffUser) {
-      if (!staffUser) return { ok: false, error: 'Staff authentication required.' };
+      if (!staffUser || staffUser.user_id == null) return { ok: false, error: 'Staff authentication required.' };
       const errors = this.validate(form, true);
       if (errors.length) return { ok: false, errors, error: errors[0] };
       try {
@@ -1478,6 +1482,9 @@
         const status =
           form.status === AppointmentStatus.PENDING ? AppointmentStatus.PENDING : AppointmentStatus.CONFIRMED;
         const customer = await this._findOrCreateCustomer(null, form);
+        if (!customer || customer.customer_id == null) {
+          return { ok: false, error: 'Customer details could not be loaded. Please try again.' };
+        }
         const now = nowISO();
         const appointment = await insertOne('appointment', {
           customer_id: customer.customer_id,

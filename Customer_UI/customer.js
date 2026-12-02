@@ -23,6 +23,12 @@
     return Array.isArray(value) ? value : [];
   }
 
+  function displayName(person, fallback) {
+    return person && typeof person.full_name === 'string' && person.full_name.trim()
+      ? person.full_name
+      : fallback;
+  }
+
   function appointmentAddOns(notes) {
     const metadataLine = String(notes || '').split('\n').find((line) => line.startsWith('[Beautanica add-ons] '));
     return metadataLine ? metadataLine.slice('[Beautanica add-ons] Add-ons: '.length) : '';
@@ -476,7 +482,7 @@
       '<div class="notice success">' +
       '  <strong>Booking request submitted (PENDING).</strong><br/>' +
       '  Reference: <strong>' + Utils.formatAppointmentRef(appt.appointment_id) + '</strong><br/>' +
-      '  ' + Utils.escapeHtml(res.service.service_name) + ' with ' + Utils.escapeHtml(res.employee.full_name) +
+      '  ' + Utils.escapeHtml(res.service.service_name) + ' with ' + Utils.escapeHtml(displayName(res.employee, 'Employee')) +
       '  · ' + Utils.formatDateTime(appt.start_at) + '<br/>' +
       '  Status: Pending staff confirmation. Track updates in <strong>My schedule</strong> using ' +
       Utils.escapeHtml(res.customer.phone) + '.' +
@@ -602,7 +608,7 @@
 
     let html =
       '<div class="notice success" style="margin-top:16px">' +
-      '  Showing schedule for <strong>' + Utils.escapeHtml(data.customer.full_name) + '</strong> (' +
+      '  Showing schedule for <strong>' + Utils.escapeHtml(displayName(data.customer, 'Customer')) + '</strong> (' +
       Utils.escapeHtml(data.customer.phone) + ')' +
       '</div>';
 

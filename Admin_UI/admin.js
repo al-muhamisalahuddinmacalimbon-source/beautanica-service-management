@@ -104,6 +104,12 @@
     return '<span class="status ' + s.toLowerCase() + '">' + Utils.escapeHtml(s) + '</span>';
   }
 
+  function displayName(person, fallback) {
+    return person && typeof person.full_name === 'string' && person.full_name.trim()
+      ? person.full_name
+      : fallback;
+  }
+
   function appointmentAddOns(notes) {
     const metadataLine = String(notes || '').split('\n').find((line) => line.startsWith('[Beautanica add-ons] '));
     return metadataLine
@@ -141,7 +147,7 @@
       setupSec.classList.add('hidden');
       loginSec.classList.add('hidden');
       workspace.classList.remove('hidden');
-      pill.textContent = user.full_name + ' · ' + user.role;
+      pill.textContent = displayName(user, 'Staff') + ' · ' + user.role;
       pill.classList.remove('hidden');
       logoutBtn.classList.remove('hidden');
       accountsNav.classList.toggle('hidden', user.role !== Enums.UserRole.ADMIN);
@@ -909,7 +915,8 @@
    * ========================================================================= */
   async function renderCustomersTable() {
     const q = (document.getElementById('customerSearch').value || '').trim().toLowerCase();
-    const customers = asArray(await AppointmentService.listCustomersWithSummary());
+    const customers = asArray(await AppointmentService.listCustomersWithSummary())
+      .filter((customer) => customer && typeof customer === 'object');
     const list = customers.filter(function (c) {
       if (!q) return true;
       return [c.full_name, c.phone, c.email, c.facebook_name].join(' ').toLowerCase().includes(q);
@@ -926,7 +933,7 @@
       .map(function (c) {
         return (
           '<tr>' +
-          '  <td><strong>' + Utils.escapeHtml(c.full_name) + '</strong></td>' +
+          '  <td><strong>' + Utils.escapeHtml(displayName(c, 'Customer')) + '</strong></td>' +
           '  <td>' + Utils.escapeHtml(c.phone) + '</td>' +
           '  <td>' +
           (c.email ? Utils.escapeHtml(c.email) : '<span class="muted">No email</span>') +
@@ -969,7 +976,7 @@
 
     openModal(
       '<div class="modal-head">' +
-      '  <h3>' + Utils.escapeHtml(data.customer.full_name) + '</h3>' +
+      '  <h3>' + Utils.escapeHtml(displayName(data.customer, 'Customer')) + '</h3>' +
       '  <button type="button" class="icon-btn" data-close-modal>×</button>' +
       '</div>' +
       '<p class="muted" style="font-size:11px;margin:-4px 0 14px">' +
@@ -1063,7 +1070,7 @@
           return (
             '<div class="manage-item">' +
             '  <div>' +
-            '    <strong>' + Utils.escapeHtml(e.full_name) + (e.is_active ? '' : ' <span class="inactive-tag">(inactive)</span>') + '</strong>' +
+            '    <strong>' + Utils.escapeHtml(displayName(e, 'Employee')) + (e.is_active ? '' : ' <span class="inactive-tag">(inactive)</span>') + '</strong>' +
             '    <small>' + (e.phone ? Utils.escapeHtml(e.phone) + ' · ' : '') + (svcIds?.length ?? 0) + ' service(s) assigned</small>' +
             '    <small>' + Utils.escapeHtml(daysLabel) + '</small>' +
             '  </div>' +
@@ -1072,7 +1079,7 @@
             '    <button type="button" class="btn btn-secondary btn-small" data-sched-emp="' + e.employee_id + '">Schedule</button>' +
             '    <button type="button" class="btn btn-secondary btn-small" data-unavail-emp="' + e.employee_id + '">Time off</button>' +
             '    <button type="button" class="btn ' + (e.is_active ? 'btn-danger' : 'btn-primary') + ' btn-small" data-toggle-emp="' + e.employee_id + '">' + (e.is_active ? 'Deactivate' : 'Activate') + '</button>' +
-            '    <button type="button" class="btn btn-danger btn-small" data-delete-emp="' + e.employee_id + '" data-employee-name="' + Utils.escapeHtml(e.full_name) + '">Remove</button>' +
+            '    <button type="button" class="btn btn-danger btn-small" data-delete-emp="' + e.employee_id + '" data-employee-name="' + Utils.escapeHtml(displayName(e, 'Employee')) + '">Remove</button>' +
             '  </div>' +
             '</div>'
           );
@@ -1246,7 +1253,7 @@
 
     openModal(
       '<div class="modal-head">' +
-      '  <h3>Weekly schedule · ' + Utils.escapeHtml(emp.full_name) + '</h3>' +
+      '  <h3>Weekly schedule · ' + Utils.escapeHtml(displayName(emp, 'Employee')) + '</h3>' +
       '  <button type="button" class="icon-btn" data-close-modal>×</button>' +
       '</div>' +
       '<p class="muted" style="font-size:11px;margin:-4px 0 12px">Check working days and set shift start and end times.</p>' +
@@ -1368,7 +1375,7 @@
       ? admins.map(function (user) {
           return (
             '<div class="manage-item">' +
-            '  <div><strong>' + Utils.escapeHtml(user.full_name) + '</strong>' +
+            '  <div><strong>' + Utils.escapeHtml(displayName(user, 'Staff')) + '</strong>' +
             '    <small>' + Utils.escapeHtml(user.username) + (user.is_active ? ' · Active' : ' · Inactive') + '</small></div>' +
             '  ' + (Number(user.user_id) === Number(state.currentUser.user_id) ? '<span class="muted">(you)</span>' : '') +
             '</div>'
@@ -1380,7 +1387,7 @@
         const isSelf = Number(u.user_id) === Number(state.currentUser.user_id);
         return (
           '<tr>' +
-          '  <td><strong>' + Utils.escapeHtml(u.full_name) + '</strong>' + (isSelf ? ' <span class="muted">(you)</span>' : '') + '</td>' +
+          '  <td><strong>' + Utils.escapeHtml(displayName(u, 'Staff')) + '</strong>' + (isSelf ? ' <span class="muted">(you)</span>' : '') + '</td>' +
           '  <td>' + Utils.escapeHtml(u.username) + '</td>' +
           '  <td>' + statusBadge(u.role === Enums.UserRole.ADMIN ? 'CONFIRMED' : 'PENDING').replace(/>[^<]+</, '>' + u.role + '<') + '</td>' +
           '  <td>' + (u.is_active ? '<span class="status confirmed">ACTIVE</span>' : '<span class="status rejected">INACTIVE</span>') + '</td>' +
@@ -1425,7 +1432,7 @@
         document.getElementById('setupError').innerHTML = '';
         form.reset();
         await refreshAuthGate();
-        toast('Administrator account created. Welcome, ' + res.user.full_name + '!');
+        toast('Administrator account created. Welcome, ' + displayName(res.user, 'Administrator') + '!');
       }, 'Creating account…');
     });
 
@@ -1446,7 +1453,7 @@
         document.getElementById('loginError').innerHTML = '';
         form.reset();
         await refreshAuthGate();
-        toast('Signed in as ' + res.user.full_name + '.');
+        toast('Signed in as ' + displayName(res.user, 'Staff') + '.');
       }, 'Signing in…');
     });
 
